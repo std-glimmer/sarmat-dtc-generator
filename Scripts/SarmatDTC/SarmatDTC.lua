@@ -24,7 +24,7 @@ local CONFIG = {
 -- Which aircraft get cartridges and per-aircraft options: Scripts/SarmatDTC/config.lua,
 -- user changes in config.user.lua (see readConfig)
 
-local VERSION   = '1.1.1'          -- in dcs.log: which version a player runs
+local VERSION   = '1.2.0'          -- in dcs.log: which version a player runs
 local LOG_TAG   = 'SARMAT.DTC'
 local BASE_DIR  = lfs.writedir() .. 'Scripts\\SarmatDTC\\'
 local CACHE_DIR = BASE_DIR .. 'cache'
@@ -336,6 +336,21 @@ local function terrainId()
     return nil
 end
 
+-- Bullseyes from the mission file: { red = {x, z}, blue = {x, z} } (only what the mission has).
+local function missionBullseyes()
+    local out = {}
+    local ok, mission = pcall(DCS.getCurrentMission)
+    local coalition = ok and type(mission) == 'table' and type(mission.mission) == 'table' and mission.mission.coalition
+    if type(coalition) ~= 'table' then return out end
+    for _, side in ipairs({ 'red', 'blue' }) do
+        local b = type(coalition[side]) == 'table' and coalition[side].bullseye
+        if type(b) == 'table' and type(b.x) == 'number' and type(b.y) == 'number' then
+            out[side] = { x = b.x, z = b.y }
+        end
+    end
+    return out
+end
+
 local function serverName()
     local ok, srv = pcall(net.get_server_settings)
     if ok and type(srv) == 'table' and srv.name then return srv.name end
@@ -565,6 +580,7 @@ local function generate(final, problem)
         getHeight = t and t.GetHeight,
         toLatLon  = t and t.convertMetersToLatLon,
         spawn     = state.spawn,
+        bullseye  = missionBullseyes(),
     }
     local okBuild, files, errors, warnings = pcall(core.build, data.status, data.units, state.side, env, aircraft,
         settings.OPTIONS, bases, { dir = settings.DTC_DIR, prefix = CONFIG.FILE_PREFIX })

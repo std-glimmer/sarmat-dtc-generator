@@ -31,6 +31,12 @@
 --                               adLead: the lead unit itself is that AD type
 --   s.sites                     { {x, z, friendly, ad, name}, ... } SAM sites without a live group
 --   s.farps                     { {x, z, friendly, name, kind}, ... } FARPs / FOBs ("FARP" | "FOB")
+--   s.objectives                { {x, z, friendly, name, label, kind, main, code}, ... } airfields, FARPs,
+--                               FOBs, strongholds; main = "fighter" icon on the map (the sector's main airfield);
+--                               code = 3-character name, the same on every aircraft
+--   s.sectors                   { {id, name, owner, friendly, ring = { {x, z}, ... }}, ... } ring not closed
+--   s.tankers, s.awacs          { {x, z, name, base, standing}, ... } own support flights in the air, standing first
+--   s.bullseye                  { x, z } own bullseye from the mission file, nil if unknown
 --   s.spawn                     { x, z, name } own start base, nil if unknown
 --   s.env                       terrain id and terrain callbacks (for lib.elevation/latLon/cartridge)
 -- DCS DTC stores DCS x as `x` and DCS z as `y`.
@@ -41,6 +47,12 @@
 --   priority   byScore(list, score(p), limit) (lowest first, stable), byFront(list, front, limit)
 --   threats    enemyThreats(s, limit, { MIN_RANGE, DEDUP_M }) -> { {x, z, key, name, text, range, alt} },
 --              THREAT_DEFS[key] = { name (ED threat name), text, range [m], alt [m] }, AD_TYPES
+--              ownLongRangeAD(s, limit, { DEDUP_M }) own LONG_RANGE_AD[side] types, the same shape
+--   sectors    nearestSector(s, "red" | "blue"), closedRing(ring)
+--   support    patrolZone(s, tanker, length, width) -> { x, z, name, course, length, width, known, corners },
+--              TANKER_ZONES; enemyNear(s, p, radius)
+--   server     ROE_GROUPS[side], RWR_EMITTERS[side] (names of the DCS tables), setOf(list), otherSide(side)
+--   DCS data   readDefs("F-16C/DTC/MPD/ROE_defs.lua", "ROE") copy of an editor's defaults table, nil if not readable
 --   terrain    elevation(env, x, z) [m], latLon(env, x, z)
 --   output     cartridge(type, env) -> { type, name, terrain }, CARTRIDGE_NAME, asciiUpper(s, maxLen),
 --              toLua(value), NATIVE_OUTPUT ("dcs-dtc")

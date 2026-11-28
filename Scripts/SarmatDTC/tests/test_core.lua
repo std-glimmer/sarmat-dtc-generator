@@ -247,10 +247,178 @@ do
     local pts = out[1].content.NAV.Mission_1.Points
     check(#warns == 2 and #pts.TGT.POINTS == 11 and pts.CTRLM.POINTS[#pts.CTRLM.POINTS].num <= 99,
         "AH-64 limits: CTRLM/TGT not clamped")
-    out = core.build(status, units, "blue", env, { mods["F-14BU"] }, { ["F-14BU"] = { LINES = 4, LINE_PTS = 9 } })
+    out = core.build(status, units, "blue", env, { mods["F-14BU"] }, { ["F-14BU"] = { FRONT_PTS = 99, POINTS = 99 } })
+    local plan14 = out[1].content.NAV[1]
     local total = 0
-    for _, ln in ipairs(out[1].content.NAV[1].lines) do total = total + #ln.points end
-    check(total <= 20, "F-14: 4 x 9 must be cut to 20 points, got " .. total)
+    for _, ln in ipairs(plan14.lines) do total = total + #ln.points end
+    check(total <= 20, "F-14: line points must be cut to 20, got " .. total)
+    check(total + #plan14.additional_points <= 50, "F-14: plan must be cut to 50 points")
+end
+
+-- SARMAT picture: sectors, support flights, bullseye, server tables vs the DCS install
+do
+    local function shallow(t)
+        local c = {}
+        for k, v in pairs(t) do c[k] = v end
+        return c
+    end
+    -- fixture without flights: add a blue tanker, its escort, AWACS and a red tanker
+    local st = shallow(status)
+    st.live = { flights = {
+        { name = "ESC", side = "blue", what = "Tanker escort", x = -300000, z = 60000 },
+        { name = "TK1", side = "blue", what = "Tanker", x = -310000, z = 70000, base = "Hatzerim" },
+        { name = "TKS", side = "blue", what = "Tanker (standing)", x = -300000, z = 60000, base = "Hatzerim" },
+        { name = "AW1", side = "blue", what = "AWACS", x = -320000, z = 50000 },
+        { name = "RED", side = "red", what = "Tanker (standing)", x = -100000, z = 50000 },
+        { name = "BAD", side = "blue", what = "AWACS", x = "x", z = 1 },
+    } }
+    local e = shallow(env)
+    e.bullseye = { blue = { x = 11, z = 22 }, red = { x = 33, z = 44 } }
+    local sit = core.situation(st, units, "blue")
+    check(#sit.tankers == 2 and sit.tankers[1].name == "TKS", "standing tanker must come first, no escort, no red")
+    check(#sit.awacs == 1 and sit.awacs[1].name == "AW1", "own AWACS, malformed record skipped")
+    check(core.situation(st, units, "red").tankers[1].name == "RED", "red side sees its own tanker")
+
+    local zone = core.patrolZone(sit, sit.tankers[1], 35000, 9260)
+    check(math.abs(core.dist(zone.corners[1], zone.corners[2]) - 35000) < 1
+        and math.abs(core.dist(zone.corners[2], zone.corners[3]) - 9260) < 1, "patrol zone size")
+    check(core.patrolZone(sit, nil, 1, 1) == nil, "patrol zone without a flight")
+    check(zone.known == false and zone.x == -300000, "tanker away from the known racetrack: estimate around it")
+    local onTrack = { env = { terrain = "Syria" }, side = "blue", front = sit.front }
+    local known = core.patrolZone(onTrack, { x = -340000, z = 60000, name = "T" }, 1, 1)
+    check(known.known and known.x == core.TANKER_ZONES.Syria.blue.x and known.length == 35000, "known tanker racetrack")
+    check(math.abs(core.dist(known.corners[1], known.corners[2]) - 35000) < 1, "known racetrack size")
+    check(core.patrolZone({ env = { terrain = "Caucasus" }, side = "blue", front = sit.front },
+        { x = -340000, z = 60000, name = "T" }, 1000, 1000).known == false, "no known racetrack on another map")
+
+    local codes = {}
+    for _, o in ipairs(sit.objectives) do
+        check(#o.code == 3 and not codes[o.code], "objective code '" .. tostring(o.code) .. "' of " .. o.name)
+        codes[o.code] = o.name
+    end
+    check(codes.QUS == "Al Qusayr" and codes.ABD == "King Abdullah II", "objective codes of airfields")
+    check(codes.H23 == "Stronghold 2-3 Ar Rastan" and codes.F10 == "10-1" and codes.M14 == "HMed14", "objective codes")
+
+    for _, side in ipairs({ "red", "blue" }) do
+        local sec = core.nearestSector(sit, side)
+        check(sec and sec.owner == side and #sec.ring >= 3, "nearest " .. side .. " sector")
+    end
+
+    local function built(side)
+        local list = core.build(st, units, side, e, { mods["F-16C_50"], mods["FA-18C_hornet"], mods["F-14BU"] }, {})
+        local c = {}
+        for _, o in ipairs(list) do c[o.type] = o.content end
+        return c
+    end
+    local c = built("blue")
+    local mpd = c["F-16C_50"].MPD
+    -- GEO LINES: all four lines inside the 25 points, each closed line ends where it started
+    check(#mpd.GEO_LINES <= 25, "F-16 geo points " .. #mpd.GEO_LINES)
+    local lineOf = { L1 = {}, L2 = {}, L3 = {}, L4 = {} }
+    for _, p in ipairs(mpd.GEO_LINES) do
+        for name, l in pairs(lineOf) do if p[name] then l[#l + 1] = p end end
+    end
+    for name, l in pairs(lineOf) do check(#l >= 2, "F-16 line " .. name .. " points " .. #l) end
+    for _, name in ipairs({ "L2", "L3", "L4" }) do
+        local l = lineOf[name]
+        check(l[1].x == l[#l].x and l[1].y == l[#l].y, "F-16 " .. name .. " is not closed")
+    end
+    local colr = c["F-16C_50"].COLR
+    check(colr.HSDHAD_GeographicLine1 == 1 and colr.HSDHAD_GeographicLine2 == 2
+        and colr.HSDHAD_GeographicLine3 == 7 and colr.HSDHAD_GeographicLine4 == 3, "F-16 line colours")
+    -- DEST: priority, limits
+    check(mpd.mirror_DEST == false and #mpd.DEST > 2 and #mpd.DEST <= 19, "F-16 DEST count " .. #mpd.DEST)
+    check(mpd.DEST[1].text == "AWC" and mpd.DEST[2].text == "TNK" and mpd.DEST[2].x == -300000, "F-16 DEST priority")
+    for i, d in ipairs(mpd.DEST) do
+        check(d.id == "DEST" .. (81 + i) and d.number == i and #d.text == 3, "F-16 DEST fields " .. i)
+    end
+    local nMain = 0
+    for _, o in ipairs(sit.objectives) do if not o.friendly and o.main then nMain = nMain + 1 end end
+    for i = 3, 2 + nMain do check(string.find(mpd.DEST[i].note, "ENEMY MAIN AF", 1, true), "F-16 DEST main airfields next") end
+    -- own long-range SAMs, after the enemy rings
+    local own = 0
+    for _, t in ipairs(mpd.THREAT_PTS) do if string.sub(t.text, 1, 1) == "F" then own = own + 1 end end
+    check(own > 0 and own <= mods["F-16C_50"].options.OWN_THREATS, "F-16 own rings " .. own)
+    check(string.sub(mpd.THREAT_PTS[#mpd.THREAT_PTS].text, 1, 1) == "F", "F-16 own rings go last")
+    -- ROE and RWR: complete tables, right sides
+    local groups = {}
+    for _, g in ipairs(mpd.ROE.List) do groups[g.group_name] = g.sovereignty end
+    check(groups["F-16"] == 1 and groups["MiG-29"] == 2 and groups["C-130"] == 3 and groups["Tu-95"] == 3, "F-16 ROE")
+    local reds = built("red")["F-16C_50"].MPD.ROE.List
+    for _, g in ipairs(reds) do
+        if g.group_name == "F-16" then check(g.sovereignty == 2, "F-16 ROE for red") end
+    end
+    for _, group in ipairs(core.ROE_GROUPS.blue) do check(groups[group], "ROE_GROUPS: " .. group .. " not in ROE_defs") end
+    for _, group in ipairs(core.ROE_GROUPS.red) do check(groups[group], "ROE_GROUPS: " .. group .. " not in ROE_defs") end
+    local rwr = c["F-16C_50"].ELINT.RWR
+    for _, tableName in ipairs({ "HIGH", "LOW" }) do
+        local t = rwr[tableName]
+        for _, side in ipairs({ "red", "blue" }) do
+            for _, name in ipairs(core.RWR_EMITTERS[side]) do check(t[name], "RWR_EMITTERS: " .. name .. " not in F-16 " .. tableName) end
+        end
+        local seen = 0
+        for name, e2 in pairs(t) do seen = seen + 1 check(e2.PRI >= 1, "F-16 RWR PRI of " .. name) end
+        check(t["SAM Hawk - MPQ-46"].display == false and t["AIM-120"].display == true, "F-16 RWR display")
+        check(t["R-77"].PRI == 1 and t["SAM SA-10 'Grumble' - Flap Lid"].PRI < t["Tornado"].PRI
+            and t["Tornado"].PRI < t["F-16"].PRI, "F-16 RWR order")
+        local pri = {}
+        for _, e2 in pairs(t) do check(not pri[e2.PRI], "F-16 RWR duplicate PRI") pri[e2.PRI] = true end
+        check(#pri == seen, "F-16 RWR PRI must be 1..n")
+    end
+
+    local sa = c["FA-18C_hornet"].SA
+    check(#sa.CORRIDORS == 1 and #sa.CORRIDORS[1].points <= 14 and sa.Default_CORRIDORS_Point == 1, "F/A-18 corridor")
+    check(#sa.FAOR_FLOT.FLOT == 1 and #sa.FAOR_FLOT.FLOT[1].points <= 7 and sa.Default_FLOT_Line == 1
+        and string.find(sa.FAOR_FLOT.FLOT[1].note, "BLUE", 1, true), "F/A-18 FLOT = blue sector")
+    check(#sa.FAOR_FLOT.FAOR == 1 and #sa.FAOR_FLOT.FAOR[1].points <= 7 and sa.Default_FAOR_Line == 1
+        and string.find(sa.FAOR_FLOT.FAOR[1].note, "RED", 1, true), "F/A-18 FAOR = red sector")
+    check(#sa.CAP_PTS == 1 and sa.Default_CAP_Point == 1 and sa.CAP_PTS[1].x == -300000 and sa.CAP_PTS[1].id == "CAP_PTS_1", "F/A-18 CAP = tanker")
+    check(sa.Default_MEZ_THRTS_Level == 1, "F/A-18 default MEZ layer")
+    local levels = {}
+    for _, t in ipairs(sa.MEZ_THRTS) do
+        levels[t.threat_level] = (levels[t.threat_level] or 0) + 1
+        local first = t.threat_type == "SAM Patriot" or t.threat_type == "SAM Hawk" or t.threat_type == "SAM NASAMS"
+            or t.threat_type == "SAM IRIS-T SLM" or t.threat_type == "SAM SA-10 'Grumble'" or t.threat_type == "SAM SA-11 'Gadfly'"
+            or t.threat_type == "SAM SA-6 'Gainful'" or t.threat_type == "SAM SA-22 'Greyhound'" or t.threat_type == "SAM SA-15 'Gauntlet'"
+        check(t.threat_level == (first and 1 or 2), "F/A-18 MEZ layer of " .. t.threat_type)
+    end
+    check(levels[1], "F/A-18 layer 1 empty")
+    local gps = c["FA-18C_hornet"].GPS_WYPT
+    check(#gps == #sit.objectives and #gps <= 200, "F/A-18 GPS must hold all objectives, " .. #gps)
+    for i, g in ipairs(gps) do
+        check(g.wypt_num == i and g.id == "GPS_WYPT" .. i and #g.text <= 5, "F/A-18 GPS fields " .. tostring(g.text))
+        check(string.match(g.text, "^[BR] ") and string.match(g.note, "^" .. (string.sub(g.text, 1, 1) == "B" and "BLUE" or "RED")), "F/A-18 GPS side mark")
+    end
+    local norm = c["FA-18C_hornet"].ALR67.RWR
+    for _, tableName in ipairs({ "NORM", "AI", "AAA", "UNK", "FRND" }) do check(next(norm[tableName]), "ALR-67 table " .. tableName) end
+    for _, side in ipairs({ "red", "blue" }) do
+        for _, name in ipairs(core.RWR_EMITTERS[side]) do check(norm.NORM[name], "RWR_EMITTERS: " .. name .. " not in ALR-67 NORM") end
+    end
+    check(norm.NORM["F-16"].friend == true and norm.NORM["SAM Patriot - MPQ-53"].friend == true, "ALR-67 FRIEND of the own coalition")
+    check(norm.NORM["MiG-29/Su-27/Su-33/J-11A"].friend == false and norm.NORM["AIM-120"].friend == false, "ALR-67 hostile stays hostile")
+    check(built("red")["FA-18C_hornet"].ALR67.RWR.NORM["F-14"].friend == true, "ALR-67 FRIEND for red")
+
+    local plan = c["F-14BU"].NAV[1]
+    check(#plan.lines == 3 and plan.lines[1].closed == false and plan.lines[2].closed and plan.lines[3].closed, "F-14 lines")
+    for i = 2, 3 do check(#plan.lines[i].points <= 8, "F-14 closed line points") end
+    check(plan.additional_points[1].name == "BE" and plan.additional_points[1].x == 11 and plan.additional_points[1].y == 22, "F-14 bullseye first")
+    check(built("red")["F-14BU"].NAV[1].additional_points[1].x == 33, "F-14 own coalition's bullseye")
+    local enemySeen, ownBeforeEnemy = false, 0
+    for _, a in ipairs(plan.additional_points) do check(#a.name <= 8, "F-14 point name " .. a.name) end
+    check(#plan.additional_points > 20, "F-14 additional points " .. #plan.additional_points)
+
+    -- no flights, no sectors, no bullseye: the sections stay out, nothing fails
+    local bare = shallow(status)
+    bare.geo, bare.live = nil, nil
+    local list, errs = core.build(bare, units, "blue", env, { mods["F-16C_50"], mods["FA-18C_hornet"], mods["F-14BU"] }, {})
+    check(#errs == 0 and #list == 3, "build without sectors and flights")
+    for _, o in ipairs(list) do
+        if o.type == "FA-18C_hornet" then
+            check(o.content.SA.CAP_PTS == nil and o.content.SA.Default_CAP_Point == nil and o.content.SA.Default_FLOT_Line == nil, "F/A-18 without tanker and sectors")
+        elseif o.type == "F-14BU" then
+            check(#o.content.NAV[1].lines == 1, "F-14 without sectors")
+        end
+    end
 end
 
 -- module validation: variants
@@ -382,7 +550,7 @@ do
     -- F-14: plan 1 ours, other plans from base (base without terrain id keeps navigation)
     local f14 = nativeOf("F-14BU", { type = "F-14BU", cartridge_name = "MY", CMDS = { X = 1 },
         NAV = { { name = "P1", waypoints = { { name = "WP" } } }, { name = "P2" } }, JDAM = { stations = {} } })
-    check(f14.NAV[1].name == "FRONT" and #f14.NAV[1].waypoints == 0, "F-14: plan 1 must be ours")
+    check(f14.NAV[1].name == "SARMAT" and #f14.NAV[1].waypoints == 0, "F-14: plan 1 must be ours")
     check(f14.NAV[2] and f14.NAV[2].name == "P2" and f14.JDAM and f14.CMDS.X == 1, "F-14: base plans/JDAM/CMDS lost")
 
     -- F/A-18: base FAOR kept, FLOT and threats ours
@@ -614,11 +782,18 @@ for _, side in ipairs({ "blue", "red" }) do
         local sit = core.situation(status, units, side)
         for _, g in ipairs(sit.groups) do if g.ad and not g.friendly then enemyAD[#enemyAD + 1] = g end end
         for _, st in ipairs(sit.sites) do if not st.friendly then enemyAD[#enemyAD + 1] = st end end
-        local function isEnemyAD(p)
-            for _, a in ipairs(enemyAD) do
+        local ownAD = {}
+        for _, g in ipairs(sit.groups) do if g.ad and g.friendly then ownAD[#ownAD + 1] = g end end
+        for _, st in ipairs(sit.sites) do if st.friendly then ownAD[#ownAD + 1] = st end end
+        local function isAt(list2, p)
+            for _, a in ipairs(list2) do
                 if math.abs(a.x - p.x) < 1 and math.abs(a.z - p.y) < 1 then return true end
             end
             return false
+        end
+        -- enemy ring, or own ring marked F + type
+        local function isExpectedAD(p)
+            return string.sub(p.text, 1, 1) == "F" and isAt(ownAD, p) or isAt(enemyAD, p)
         end
         local fopt = mods["F-16C_50"].options
         local mpd = c["F-16C_50"].MPD
@@ -628,7 +803,7 @@ for _, side in ipairs({ "blue", "red" }) do
             check(t.id == "THREAT_PTS" .. (55 + i) and t.number == i, tag .. ": F-16 threat id/number")
             check(THREAT_PTS_defs[t.def_num].name == t.threatName, tag .. ": F-16 def_num " .. t.def_num .. " vs " .. t.threatName)
             check(t.radius >= fopt.MIN_RANGE and #t.text <= 3 and t.ring == true, tag .. ": F-16 threat fields")
-            check(isEnemyAD(t), tag .. ": F-16 threat is not an enemy AD position")
+            check(isExpectedAD(t), tag .. ": F-16 threat is not an AD position")
             for j = 1, i - 1 do
                 local o = mpd.THREAT_PTS[j]
                 local d = math.sqrt((o.x - t.x) ^ 2 + (o.y - t.y) ^ 2)
@@ -642,22 +817,20 @@ for _, side in ipairs({ "blue", "red" }) do
         check(#sa.MEZ_THRTS >= #mpd.THREAT_PTS, tag .. ": F/A-18 has fewer threats than F-16")
         for i, t in ipairs(sa.MEZ_THRTS) do
             check(t.id == "MEZ_THRTS_" .. i and t.num == i, tag .. ": F/A-18 MEZ id/num")
-            check(t.threat_ring_radius >= hopt.MIN_RANGE / 1852 - 0.01 and t.threat_level == 1, tag .. ": F/A-18 MEZ fields")
-            check(isEnemyAD(t), tag .. ": F/A-18 threat is not an enemy AD position")
+            check(t.threat_ring_radius >= hopt.MIN_RANGE / 1852 - 0.01 and (t.threat_level == 1 or t.threat_level == 2), tag .. ": F/A-18 MEZ fields")
+            check(isExpectedAD(t), tag .. ": F/A-18 threat is not an AD position")
         end
         results[tag .. "#threats"] = { f16 = #mpd.THREAT_PTS, f18 = #sa.MEZ_THRTS, first = mpd.THREAT_PTS[1].threatName }
 
         local fo = mods["FA-18C_hornet"].options
-        local flot = c["FA-18C_hornet"].SA.FAOR_FLOT.FLOT
-        check(#flot >= 1 and #flot <= fo.LINES, tag .. ": F/A-18 lines")
-        for _, ln in ipairs(flot) do check(#ln.points >= 2 and #ln.points <= fo.LINE_PTS, tag .. ": F/A-18 points") end
-        check(chained(flot, "points"), tag .. ": F/A-18 lines not chained")
+        local corridors = c["FA-18C_hornet"].SA.CORRIDORS
+        check(#corridors == 1 and #corridors[1].points >= 2 and #corridors[1].points <= fo.CORRIDOR_PTS, tag .. ": F/A-18 corridor")
 
         local plan = c["F-14BU"].NAV[1]
         local total = 0
         for _, ln in ipairs(plan.lines) do
             total = total + #ln.points
-            check(#ln.points <= mods["F-14BU"].options.LINE_PTS, tag .. ": F-14 points per line")
+            check(#ln.points <= mods["F-14BU"].options.FRONT_PTS, tag .. ": F-14 points per line")
         end
         check(total > 0 and total <= 20, tag .. ": F-14 total points " .. total)
         check(plan.lines[1].points[1].lat ~= 0, tag .. ": F-14 lat/lon filled")

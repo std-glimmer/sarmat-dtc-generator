@@ -7,6 +7,7 @@
 --     getHeight = function(x, z) return m end,        -- optional, terrain elevation [m]
 --     toLatLon  = function(x, z) return lat, lon end, -- optional
 --     spawn     = { x, z, name },                     -- optional, own slot's start base
+--     bullseye  = { red = {x, z}, blue = {x, z} },    -- optional, from the mission file
 -- }
 -- Coordinates: SARMAT x/z are DCS map coordinates; DTC files store them as x (north) / y (east).
 --
@@ -208,8 +209,9 @@ M.AD_TYPES = {
     { key = "HAWK",      pat = { "hawk" } },
     { key = "SA-6",      pat = { "kub", "sa%-6[^%d]" } },
     { key = "SA-3",      pat = { "s%-125", "5p73", "sa%-3[^%d]" } },
+    { key = "IRIS-T",    pat = { "iris%-t", "iristslm" } },
     { key = "NASAMS",    pat = { "nasams" } },
-    { key = "SA-15",     pat = { " tor ", "9a331", "sa%-15[^%d]" } },
+    { key = "SA-15",     pat = { " tor ", "torm2", "9a331", "sa%-15[^%d]" } },
     { key = "PANTSIR",   pat = { "pantsir", "panzir", "96k6" } },
     { key = "SA-19",     pat = { "tunguska", "2s6", "sa%-19[^%d]" } },
     { key = "ROLAND",    pat = { "roland" } },
@@ -225,7 +227,7 @@ M.AD_TYPES = {
     { key = "GEPARD",    pat = { "gepard" } },
     { key = "VULCAN",    pat = { "vulcan" } },
     { key = "ZSU-57",    pat = { "zsu%-?57", "zsu_57" } },
-    { key = "ZU-23",     pat = { "zu%-23" } },
+    { key = "ZU-23",     pat = { "zu%-23", "zu232" } },
     { key = "AAA",       pat = { "c%-ram", "phalanx", "flak", "bofors", "s%-60", "ks%-19", "aaa" } },
     { key = "RADAR",     pat = { "ewr", "1l13", "55g6", "dog ear", "p%-19", "fps%-117", "radar" } },
 }
@@ -236,9 +238,10 @@ M.GROUND_CLASSES = {
     { key = "armor", pat = { "t%-%d%d", "t90", "abrams", "m%-1 ", "leopard", "challenger",
         "leclerc", "merkava", "pt_76", "m%-60", "chieftain", "zbd", "ztz", "tank" } },
     { key = "mech",  pat = { "bmp", "bmd", "btr", "bradley", "m%-2 ", "marder", "lav",
-        "stryker", "m%-113", "mtlb", "brdm", "cobra", "aav", "warrior", "mcv", "zbl", "bdrm", "ifv", "apc" } },
+        "stryker", "m%-113", "mtlb", "brdm", "cobra", "aav", "warrior", "mcv", "zbl", "bdrm", "ifv", "apc",
+        "m1296", "fv107", "matv", "tigr" } },
     { key = "arty",  pat = { "msta", "sau ", "2s1", "2s3", "2s9", "2s19", "m%-109", "paladin",
-        "grad", "uragan", "smerch", "mlrs", "himars", "bm%-", "mortar", "m777", "2a18", "b8m1", "howitzer" } },
+        "grad", "uragan", "smerch", "mlrs", "himars", "bm%-", "mortar", "m777", "2a18", "b8m1", "howitzer", "tos1" } },
     { key = "inf",   pat = { "infantry", "soldier", "paratrooper", "insurgent" } },
 }
 M.GENERIC_CLASS = "generic"
@@ -300,6 +303,7 @@ M.THREAT_DEFS = {
     HAWK         = { name = "SAM Hawk",             text = "HK", range = 45000,  alt = 20000 },
     ["SA-6"]     = { name = "SAM SA-6 'Gainful'",   text = "6",  range = 25000,  alt = 14000 },
     ["SA-3"]     = { name = "SAM SA-3 'Goa'",       text = "3",  range = 18000,  alt = 20000 },
+    ["IRIS-T"]   = { name = "SAM IRIS-T SLM",       text = "IT", range = 40000,  alt = 20000 },
     NASAMS       = { name = "SAM NASAMS",           text = "NS", range = 15000,  alt = 17000 },
     ["SA-15"]    = { name = "SAM SA-15 'Gauntlet'", text = "15", range = 12000,  alt = 8000 },
     PANTSIR      = { name = "SAM SA-22 'Greyhound'", text = "22", range = 20000, alt = 15000 },
@@ -323,26 +327,32 @@ M.THREAT_DEFS = {
     -- RADAR has no entry: radars are not threat rings
 }
 
--- Enemy air defence as threat rings: live AD groups + SAM sites, without radars and threats
--- shorter than opt.MIN_RANGE, one ring per type within opt.DEDUP_M. Ordered by how far the ring
--- edge is from the front (rings reaching over the front first), cut to `limit`.
--- Returns { {x, z, key, name, text, range, alt}, ... }.
-function M.enemyThreats(s, limit, opt)
+-- Long-range air defence of each coalition on SARMAT (own "umbrella" marks on F-16 / F/A-18 / F-14).
+M.LONG_RANGE_AD = {
+    blue = { PATRIOT = true, HAWK = true, NASAMS = true, ["IRIS-T"] = true },
+    red  = { ["SA-10"] = true, ["SA-11"] = true, ["SA-6"] = true },
+}
+
+-- Air defence of one side as threat rings: live AD groups + SAM sites, without radars and threats
+-- shorter than opt.MIN_RANGE, one ring per type within opt.DEDUP_M, only opt.KEYS types if given.
+-- Ordered by how far the ring edge is from the front (rings reaching over the front first), cut to
+-- `limit`. Returns { {x, z, key, name, text, range, alt}, ... }.
+local function threatRings(s, friendly, limit, opt)
     opt = opt or {}
     local minRange, dedup = opt.MIN_RANGE or 0, opt.DEDUP_M or 5000
     local candidates = {}
     local function add(p, key)
         local def = M.THREAT_DEFS[key]
-        if def and def.range >= minRange then
+        if def and def.range >= minRange and (not opt.KEYS or opt.KEYS[key]) then
             candidates[#candidates + 1] = { x = p.x, z = p.z, key = key, name = def.name, text = def.text,
                 range = def.range, alt = def.alt }
         end
     end
     for _, g in ipairs(s.groups) do
-        if g.ad and not g.friendly then add(g, g.ad) end
+        if g.ad and g.friendly == friendly then add(g, g.ad) end
     end
     for _, site in ipairs(s.sites) do
-        if not site.friendly then add(site, site.ad) end
+        if site.friendly == friendly then add(site, site.ad) end
     end
     local sorted = M.byScore(candidates, function(t)
         return M.distToPolyline(t.x, t.z, s.front) - t.range
@@ -357,6 +367,58 @@ function M.enemyThreats(s, limit, opt)
         if not dup then out[#out + 1] = t end
     end
     return out
+end
+
+function M.enemyThreats(s, limit, opt)
+    return threatRings(s, false, limit, opt)
+end
+
+-- Own long-range air defence (M.LONG_RANGE_AD) as rings, same shape and order as enemyThreats.
+function M.ownLongRangeAD(s, limit, opt)
+    opt = opt or {}
+    return threatRings(s, true, limit, { DEDUP_M = opt.DEDUP_M, KEYS = M.LONG_RANGE_AD[s.side] or {} })
+end
+
+------------------------------------------------------------------------------
+-- who flies and radiates what on SARMAT (status.fleet + AI flights, units.json); names as in
+-- the DCS tables. A name of both coalitions (C-130) or not on the server stays out of the lists.
+------------------------------------------------------------------------------
+
+-- F-16 MPD/ROE_defs.lua group_name
+M.ROE_GROUPS = {
+    blue = { "A-10", "AV-8B", "C-17", "E-2", "E-3", "F-4", "F-5", "F-15", "F-16", "F/A-18", "KC-135", "S-3" },
+    red  = { "AJS37", "An-26", "F-14", "Il-76", "Il-78", "JF-17", "L-39", "MiG-19", "MiG-21", "MiG-29",
+             "Mirage 2000", "Mirage F1", "Su-24", "Su-25", "Su-27", "Su-33", "Su-34" },
+}
+
+-- F-16 ELINT/RWR/RWR_defs.lua and F/A-18 ALR67/RWR_defs.lua group_name, without missiles
+M.RWR_EMITTERS = {
+    blue = { "F-15", "F-16", "F/A-18", "F-4", "F-5", "E-2", "E-3", "AH-64",
+             "SAM Patriot - MPQ-53", "SAM Hawk - MPQ-46", "SAM Hawk - MPQ-55", "SAM Hawk \226\128\147 MPQ-50",
+             "SAM NASAMS - MPQ-64", "SAM IRIS-T - TRML-4D", "SAM Roland", "SAM Roland - EWR",
+             "SAM Rapier", "SAM Rapier - Blindfire", "SPAAA Gepard", "LPWS C-RAM", "SPAAA Vulcan",
+             "EWR AN/FPS-117", "Arleigh Burke guided missile destroyer", "Ticonderoga guided missile cruiser" },
+    red  = { "F-14", "MiG-29/Su-27/Su-33/J-11A", "JF-17", "Mirage 2000", "Mirage F1", "MiG-21", "MiG-19",
+             "AJS37", "Su-24", "Su-34", "A-50",
+             "SAM SA-10 'Grumble' - Flap Lid", "SAM SA-10 'Grumble' - Big Bird", "SAM SA-10 'Grumble' - Clam Shell",
+             "SAM SA-5/10 - Tin Shield", "SAM SA-11 'Gadfly' - Fire Dome", "SAM SA-11 'Gadfly' - Snow Drift",
+             "SAM SA-6 'Gainful'", "SAM SA-2 'Guideline' - Fan Song", "SAM SA-2 'Guideline' - RD-75",
+             "SAM SA-3 'Goa' - Low Blow", "SAM SA-2/3/5 - Flat Face", "SAM SA-15 'Gauntlet'", "SAM SA-8 'Gecko'",
+             "SAM SA-22 'Greyhound'", "SAM SA-13 'Gopher'", "SAM SA-19 'Grison'", "SPAAA ZSU-23-4 - Gun Dish",
+             "MCC Sborka - Dog Ear", "EWR 55G6", "EWR 1L13",
+             "Slava guided missile cruiser", "Grisha anti-submarine corvette" },
+}
+
+-- Name set of `list`.
+function M.setOf(list)
+    local set = {}
+    for _, v in ipairs(list or {}) do set[v] = true end
+    return set
+end
+
+-- Other coalition's name.
+function M.otherSide(side)
+    return side == "red" and "blue" or "red"
 end
 
 ------------------------------------------------------------------------------
@@ -390,6 +452,67 @@ local function placed(s, p)
     return nil
 end
 
+local OBJECTIVE_KINDS = { Airfield = true, FARP = true, FOB = true, Stronghold = true }
+
+local NAME_SKIP = { AL = true, AN = true, AR = true, AS = true, EL = true, KING = true, PRINCE = true }
+
+-- 3-character code of an objective name and the letters to fall back on when it is taken:
+-- "Al Qusayr" QUS, "King Abdullah II" ABD, "10-1" F10, "HMed14" M14, "Stronghold 2-3 Ar Rastan" H23,
+-- "FOB BLUE-3" FB3.
+local function codeBase(o)
+    local name = string.upper(o.name)
+    if o.kind == "Stronghold" then
+        local a, b = string.match(name, "(%d)%-(%d)")
+        if a then return "H" .. a .. b, "H" .. a .. b .. string.gsub(name, "[^%u]", "") end
+    elseif o.kind == "FOB" then
+        return "FB" .. (string.match(name, "(%d+)$") or "0"), name
+    elseif o.kind == "FARP" then
+        local num = string.match(name, "^(%d+)%-")
+        if num then return string.format("F%02d", tonumber(num)), "F" .. num end
+        local letter, digits = string.match(name, "^H(%u)%u*(%d+)$")
+        if letter then return letter .. string.sub(digits, -2), name end
+    end
+    local words = {}
+    for w in string.gmatch((string.gsub(name, "'", "")), "%w+") do
+        if not NAME_SKIP[w] then words[#words + 1] = w end
+    end
+    local letters = table.concat(words)
+    return string.sub(letters, 1, 3), letters
+end
+
+-- Gives every objective a unique 3-character `code`, independent of its owner and of what is
+-- selected later: the codes are handed out in name order over the whole list.
+local function assignCodes(list)
+    local sorted, used = {}, {}
+    for i, o in ipairs(list) do sorted[i] = o end
+    table.sort(sorted, function(a, b)
+        if a.kind ~= b.kind then return a.kind < b.kind end
+        return a.name < b.name
+    end)
+    for _, o in ipairs(sorted) do
+        local base, letters = codeBase(o)
+        local code = base
+        if used[code] then
+            code = nil
+            for i = 2, #letters - 1 do
+                for j = i + 1, #letters do
+                    local c = string.sub(letters, 1, 1) .. string.sub(letters, i, i) .. string.sub(letters, j, j)
+                    if not used[c] then code = c break end
+                end
+                if code then break end
+            end
+            for n = 1, 9 do
+                if code then break end
+                local c = string.sub(base, 1, 2) .. n
+                if not used[c] then code = c end
+            end
+        end
+        code = code or base
+        used[code] = true
+        o.code = code
+    end
+end
+
 -- situation = {
 --     side   = "blue",
 --     front  = { {x, z}, ... },                     -- front line polyline
@@ -398,6 +521,10 @@ end
 --              -- adLead = the lead unit itself is that AD type
 --     sites  = { {x, z, friendly, ad, name}, ... }  -- SAM sites not covered by a live AD group
 --     farps  = { {x, z, friendly, name, kind}, ... } -- FARPs and FOBs, twin pads merged
+--     objectives = { {x, z, friendly, name, label, kind, main, code}, ... } -- airfields, FARPs, FOBs, strongholds
+--     sectors = { {id, name, owner, friendly, ring = { {x, z}, ... }}, ... } -- ring without closing point
+--     tankers, awacs = { {x, z, name, base, standing}, ... } -- own support flights, standing first
+--     bullseye = { x, z } | nil                     -- own bullseye (env.bullseye), set by M.build
 --     spawn  = { x, z, name } | nil                 -- own start base (env.spawn), set by M.build
 --     env    = env                                  -- set by M.build, for lib.elevation/latLon/cartridge
 --     skipped = n                                   -- malformed map records left out
@@ -405,7 +532,8 @@ end
 function M.situation(status, units, mySide)
     status, units = listOf(status), listOf(units)
     mySide = sideKey(mySide) or "blue"
-    local s = { side = mySide, front = {}, groups = {}, sites = {}, farps = {}, skipped = 0 }
+    local s = { side = mySide, front = {}, groups = {}, sites = {}, farps = {}, objectives = {}, sectors = {},
+        tankers = {}, awacs = {}, skipped = 0 }
 
     for _, p in ipairs(listOf(status.front)) do
         if placed(s, p) then s.front[#s.front + 1] = { x = p.x, z = p.z } end
@@ -435,15 +563,17 @@ function M.situation(status, units, mySide)
     for _, o in ipairs(listOf(status.strong)) do
         o = placed(s, o)
         local side = o and sideKey(o.side)
-        if o and (o.kind == "SAM" or o.kind == "Sam") and side and not o.dead then
+        if o and (o.kind == "SAM" or o.kind == "Sam") and side and not o.dead and o.fog ~= mySide then
             local friendly = side == mySide
+            local key = M.adTypeOf({ textOf(o.name) }) or M.GENERIC_AD
+            -- only a live group of the same type replaces the site: a Shilka next to a sleeping S-300 does not
             local covered = false
             for _, g in ipairs(s.groups) do
-                if g.ad and g.friendly == friendly and dist(g, o) < AD_DEDUP_M then covered = true break end
+                if g.friendly == friendly and (g.ad == key or (g.ad and key == M.GENERIC_AD))
+                    and dist(g, o) < AD_DEDUP_M then covered = true break end
             end
             if not covered then
-                s.sites[#s.sites + 1] = { x = o.x, z = o.z, friendly = friendly,
-                    ad = M.adTypeOf({ textOf(o.name) }) or M.GENERIC_AD,
+                s.sites[#s.sites + 1] = { x = o.x, z = o.z, friendly = friendly, ad = key,
                     name = (string.gsub(textOf(o.name), "^SAM%s*", "")) }
             end
         end
@@ -466,7 +596,145 @@ function M.situation(status, units, mySide)
         end
     end
 
+    -- the same objects plus airfields and strongholds, each with a short code
+    for _, o in ipairs(listOf(status.objectives)) do
+        local owner = type(o) == "table" and isNum(o.x) and isNum(o.z) and sideKey(o.owner)
+        if owner and OBJECTIVE_KINDS[o.kind] then
+            local friendly, twin = owner == mySide, false
+            for _, f in ipairs(s.objectives) do
+                if f.kind == o.kind and f.friendly == friendly and dist(f, o) <= FARP_TWIN_M then twin = true break end
+            end
+            if not twin then
+                local name = textOf(o.name)
+                s.objectives[#s.objectives + 1] = { x = o.x, z = o.z, friendly = friendly, name = name,
+                    label = (o.kind == "FARP" and "FARP " or "") .. name, kind = o.kind, main = o.main == true }
+            end
+        end
+    end
+    assignCodes(s.objectives)
+
+    for _, sec in ipairs(listOf(listOf(status.geo).sectors)) do
+        local owner = type(sec) == "table" and sideKey(sec.owner)
+        local ring = {}
+        for _, p in ipairs(type(sec) == "table" and listOf(sec.ring) or {}) do
+            if type(p) == "table" and isNum(p[1]) and isNum(p[2]) then ring[#ring + 1] = { x = p[1], z = p[2] } end
+        end
+        if #ring > 1 and ring[1].x == ring[#ring].x and ring[1].z == ring[#ring].z then ring[#ring] = nil end
+        if owner and #ring >= 3 then
+            s.sectors[#s.sectors + 1] = { id = textOf(sec.id), name = textOf(sec.name), owner = owner,
+                friendly = owner == mySide, ring = ring }
+        end
+    end
+
+    -- own support flights only: the map does not show the other side's aircraft either
+    for _, f in ipairs(listOf(listOf(status.live).flights)) do
+        f = placed(s, f)
+        local what = f and string.lower(textOf(f.what)) or ""
+        if f and sideKey(f.side) == mySide and not string.find(what, "escort", 1, true) then
+            local list = string.find(what, "awacs", 1, true) and s.awacs
+                or (string.find(what, "tanker", 1, true) and s.tankers)
+            if list then
+                local standing = string.find(what, "standing", 1, true) ~= nil
+                local rec = { x = f.x, z = f.z, name = textOf(f.name), base = textOf(f.base), standing = standing }
+                table.insert(list, standing and 1 or #list + 1, rec)
+            end
+        end
+    end
+
     return s
+end
+
+------------------------------------------------------------------------------
+-- situation helpers for modules
+------------------------------------------------------------------------------
+
+local function inRing(x, z, ring)
+    local inside, j = false, #ring
+    for i = 1, #ring do
+        local a, b = ring[i], ring[j]
+        if (a.z > z) ~= (b.z > z) and x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x then inside = not inside end
+        j = i
+    end
+    return inside
+end
+
+-- Copy of a ring with its first point repeated at the end.
+function M.closedRing(ring)
+    local out = {}
+    for i, p in ipairs(ring) do out[i] = p end
+    out[#out + 1] = ring[1]
+    return out
+end
+
+-- Sector of `owner` ("red" | "blue") nearest to the front: lowest mean distance of the front
+-- vertices to it (0 for a vertex inside), so a sector holding more of the front wins a tie. nil if none.
+function M.nearestSector(s, owner)
+    local best, bestScore
+    if #s.front == 0 then return nil end
+    for _, sec in ipairs(s.sectors) do
+        if sec.owner == owner then
+            local closed, sum = M.closedRing(sec.ring), 0
+            for _, p in ipairs(s.front) do
+                if not inRing(p.x, p.z, sec.ring) then sum = sum + M.distToPolyline(p.x, p.z, closed) end
+            end
+            local score = sum / #s.front
+            if not bestScore or score < bestScore then best, bestScore = sec, score end
+        end
+    end
+    return best
+end
+
+-- True if an enemy ground group is within `radius` of `p` (`p` belongs to the own side).
+function M.enemyNear(s, p, radius)
+    for _, g in ipairs(s.groups) do
+        if not g.friendly and dist(g, p) <= radius then return true end
+    end
+    return false
+end
+
+-- Standing tanker racetracks of the SARMAT mission by terrain and side (centre, course [deg], length and
+-- width [m]). The map does not publish them: fitted to the tanker positions in status.json over several
+-- restarts on 2026-11-07. Used while the tanker is within ZONE_MATCH_M of the centre.
+M.TANKER_ZONES = {
+    Syria = {
+        blue = { x = -349500, z = 52000, course = 180, length = 35000, width = 14000 },
+        red  = { x = -113700, z = 47500, course = 270, length = 35000, width = 8000 },
+    },
+}
+local ZONE_MATCH_M = 35000
+
+-- Patrol zone of an own tanker: the known racetrack (M.TANKER_ZONES), else an estimate, a box
+-- lengthM x widthM along the nearest front segment around the current position (the map publishes
+-- only that, every ~2 min). Returns { x, z, name, course [deg], length, width, known, corners = 4 points } or nil.
+function M.patrolZone(s, flight, lengthM, widthM)
+    if not flight then return nil end
+    local terrain = s.env and s.env.terrain
+    local zones = terrain and M.TANKER_ZONES[terrain]
+    local known = zones and zones[s.side]
+    if known and dist(known, flight) > ZONE_MATCH_M then known = nil end
+    local cx, cz, course = flight.x, flight.z, nil
+    local dx, dz = 1, 0                 -- north when the front is unknown
+    if known then
+        cx, cz, course, lengthM, widthM = known.x, known.z, known.course, known.length, known.width
+        dx, dz = math.cos(math.rad(course)), math.sin(math.rad(course))
+    else
+        local bestD
+        for i = 1, #s.front - 1 do
+            local a, b = s.front[i], s.front[i + 1]
+            local d = M.distToPolyline(flight.x, flight.z, { a, b })
+            local len = dist(a, b)
+            if len > 0 and (not bestD or d < bestD) then
+                bestD, dx, dz = d, (b.x - a.x) / len, (b.z - a.z) / len
+            end
+        end
+        course = math.floor(math.deg(math.atan2(dz, dx)) + 0.5) % 360
+    end
+    local hl, hw = lengthM / 2, widthM / 2
+    local function corner(l, w)
+        return { x = cx + dx * l - dz * w, z = cz + dz * l + dx * w }
+    end
+    return { x = cx, z = cz, name = flight.name, course = course, length = lengthM, width = widthM, known = known ~= nil,
+        corners = { corner(-hl, -hw), corner(hl, -hw), corner(hl, hw), corner(-hl, hw) } }
 end
 
 ------------------------------------------------------------------------------
@@ -599,6 +867,27 @@ local function deepCopy(v)
     local t = {}
     for k, x in pairs(v) do t[k] = deepCopy(x) end
     return t
+end
+
+-- Table `name` from a DCS editor defaults file, path relative to CoreMods/aircraft (DCS runs from its
+-- install folder, the editors dofile the same way). Run in a sandbox: these files set globals that
+-- the DTC manager owns in this very Lua state. Returns a copy, nil if not readable. Cached.
+local defsCache = {}
+function M.readDefs(path, name)
+    local key = path .. "|" .. name
+    if defsCache[key] == nil then
+        defsCache[key] = false
+        local f = io.open("./CoreMods/aircraft/" .. path, "rb")
+        local text = f and f:read("*a")
+        if f then f:close() end
+        local chunk = text and loadstring(text)
+        if chunk then
+            local sandbox = {}
+            setfenv(chunk, sandbox)
+            if pcall(chunk) and type(sandbox[name]) == "table" then defsCache[key] = sandbox[name] end
+        end
+    end
+    return defsCache[key] and deepCopy(defsCache[key]) or nil
 end
 
 local function splitPath(path)
@@ -743,6 +1032,8 @@ function M.build(status, units, mySide, env, modules, overrides, bases, native)
     local situation = M.situation(status, units, mySide)
     situation.env = env
     if env.spawn and env.spawn.x and env.spawn.z then situation.spawn = env.spawn end
+    local bull = type(env.bullseye) == "table" and env.bullseye[situation.side]
+    if type(bull) == "table" and isNum(bull.x) and isNum(bull.z) then situation.bullseye = bull end
     local out, errors, warnings = {}, {}, {}
     if situation.skipped > 0 then
         warnings[1] = "map data: " .. situation.skipped .. " malformed record(s) skipped"
