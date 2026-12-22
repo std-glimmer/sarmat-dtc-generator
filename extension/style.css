@@ -1,0 +1,52 @@
+body {width:660px;font-size:13px}
+main {padding:8px 14px}
+header {padding-block:7px}
+.brand {font-size:15px}
+.source,.save,#secondary,#marks,.actions {display:flex;align-items:center;gap:10px}
+.source {margin-bottom:9px}
+.source div {flex:1}
+#map {font-size:15px}
+#code {font:700 11px monospace;margin-left:4px}
+.blue {color:#6fb5ff}
+.red,.warn,#notice {color:#ff8989}
+#status,#weather,#legend {color:var(--muted);font-size:12px}
+#status.warn {color:#ff8989}
+#weather {margin-left:7px}
+#pilot {color:var(--gold)}
+#marks:not(:empty) {margin-bottom:8px;padding:6px 12px;background:#142428;border-radius:8px;gap:20px;color:#b9e3e0}
+#planes {display:flex;gap:4px;margin-bottom:9px}
+#planes button {flex:1;padding:7px 1px;font-size:12px;white-space:nowrap;background:transparent}
+#planes [aria-selected=true] {background:#123434;color:#81eee7;border-color:var(--accent)}
+#module {display:grid;grid-template-columns:1.1fr 1fr;gap:10px}
+fieldset {padding:6px 13px 10px}
+legend {padding:0 5px}
+#export {position:relative;padding-bottom:51px;min-height:229px}
+#profile {font-size:12px;margin-bottom:5px;color:var(--muted)}
+label {display:flex;align-items:center;gap:8px;cursor:pointer}
+#options label {padding:4px 0}
+label:has(:disabled) {color:var(--muted);cursor:default}
+#spawn {margin-top:4px}
+select {flex:1;padding:4px 6px}
+#customize,#reset {position:absolute;bottom:11px}
+#customize {left:12px;color:var(--accent)}
+#reset {right:12px}
+#stats {display:grid;grid-template-columns:1fr 1fr;gap:0 6px;margin:0 0 5px}
+#stats:empty::before {content:'Нет данных';color:var(--muted)}
+#stats div {grid-column:span 2;display:flex;justify-content:space-between;border-bottom:1px solid #223638;padding:3px 0}
+#stats dd {margin:0;font-variant-numeric:tabular-nums;font-weight:650}
+#stats div:nth-child(-n+2) {grid-column:span 1;flex-direction:column-reverse;background:var(--sunk);border:0;border-radius:9px;padding:3px 9px 6px;font-size:12px;color:#b4c5c6;margin-bottom:4px}
+#stats div:nth-child(-n+2) dd {font-size:22px;color:var(--accent)}
+#secondary,.save {margin:7px 0;justify-content:space-between}
+#secondary button {padding-block:4px}
+.save {flex-direction:row-reverse;border-top:1px solid var(--line);padding-top:8px}
+#filename {flex:1;overflow-wrap:anywhere;font:13px monospace;color:#c8d8d9}
+#download {min-width:155px}
+#config {padding:14px}
+#info {margin:8px 0}
+#fields {height:260px;overflow:auto;background:var(--sunk);border:1px solid var(--line);border-radius:9px;margin:10px 0;padding:5px 10px}
+#fields > label,.sources {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;padding:7px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#fields input:not([type=checkbox]),#fields select {width:100%;height:32px;padding:4px 7px}
+.sources label {padding:3px 0}
+.actions {justify-content:space-between}
+footer {margin:12px 0}
+details:not([open])+footer {display:none}

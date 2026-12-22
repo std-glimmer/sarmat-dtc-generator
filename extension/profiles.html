@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SARMAT DTC · Перенос настроек</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="profiles.css" />
+    <script defer src="dtc.js"></script>
+    <script defer src="config-parser.js"></script>
+    <script defer src="profiles.js"></script>
+    <main>
+        <header>
+            <div class="brand">
+                <img src="mark.svg" width="30" height="30" alt="" />SARMAT <span>DTC</span>
+            </div>
+            <h1>Перенос настроек</h1>
+        </header>
+        <section>
+            <fieldset>
+                <legend>Общие настройки</legend>
+                <label id="choose" hidden
+                    ><input id="picker" type="checkbox" /> Выбирать папку при скачивании DTC или JSON</label
+                >
+                <label
+                    ><input id="landing" type="checkbox" /> Обновлять карту при выборе базы посадки
+                    Apache</label
+                >
+                <p>
+                    После посадки выберите свою базу в расширении. Браузер не получает события из кабины DCS.
+                    Повторное обновление одной базы ограничено 15 секундами.
+                </p>
+            </fieldset>
+            <fieldset>
+                <legend>Импорт</legend>
+                <p>
+                    Выберите старый config.user.lua или резервную копию JSON. Импорт заменит настройки
+                    перечисленных модулей. Затем откройте расширение на вкладке карты.
+                </p>
+                <p>
+                    Для F-16C и F/A-18C можно сначала импортировать из .dtc программы CMDS и цвета F-16C.
+                    Координаты из файла не переносятся. Параметры из Lua дополнят импортированные значения.
+                </p>
+                <input type="file" id="source" accept=".lua,.json,.dtc" />
+                <button id="apply" disabled>Импортировать</button>
+            </fieldset>
+            <fieldset>
+                <legend>Экспорт</legend>
+                <p>
+                    JSON сохраняет настройки расширения. Для переноса в старый мод выберите исходный Lua-файл
+                    выше или создайте новый. В копии Lua останутся посторонние поля исходного файла, включая
+                    личный код, если он там был. Не публикуйте её.
+                </p>
+                <button id="backup">Скачать JSON</button>
+                <button id="legacy">Скачать config.user.lua</button>
+                <button id="saveAs" hidden>Сохранить Lua как…</button>
+            </fieldset>
+            <p class="status-bar-field" id="result" role="status">Данные обрабатываются локально.</p>
+        </section>
+    </main>
+</html>

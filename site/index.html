@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DTC · SARMAT</title>
+    <link rel="icon" href="mark.svg">
+    <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="site.js"></script>
+</head>
+<body>
+    <main>
+        <div class="download">
+            <div>
+                <h1><img src="mark.svg" width="40" height="40" alt="">DTC</h1>
+                <p>Расширение для карты SARMAT</p>
+            </div>
+            <a class="primary" href="SarmatDTC.zip?v=2.3.0" download>
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/>
+                </svg>
+                Скачать ZIP
+            </a>
+            <small>2.3.0 · 12 МБ</small>
+        </div>
+        <section class="panel">
+            <h2>Как установить</h2>
+            <div class="browsers" role="group" aria-label="Браузер">
+                <button aria-pressed="true">Chrome</button>
+                <button aria-pressed="false">Edge</button>
+                <button aria-pressed="false">Firefox</button>
+            </div>
+            <ol>
+                <li id="prepare">Распакуйте ZIP в папку, где будет храниться расширение.</li>
+                <li>Откройте в браузере этот адрес
+                    <button id="copy"><code>chrome://extensions</code><span aria-live="polite">Копировать</span></button>
+                </li>
+                <li id="load">Включите «Режим разработчика», нажмите «Загрузить распакованное расширение» и выберите папку с файлом <code>manifest.json</code>.</li>
+            </ol>
+            <p id="tip" hidden>После перезапуска Firefox повторите установку.</p>
+        </section>
+    </main>
+</body>
+</html>

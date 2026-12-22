@@ -1,0 +1,42 @@
+:root {
+    color-scheme: dark;
+    --bg: #070c0d;
+    --panel: #101c1f;
+    --sunk: #091012;
+    --line: #26403f;
+    --muted: #a1b6b8;
+    --ink: #f2f7f7;
+    --accent: #47c8c2;
+    --gold: #d59559;
+}
+* {box-sizing:border-box}
+body {margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 "Segoe UI",system-ui,Arial,sans-serif}
+header,nav,footer,.brand {display:flex;align-items:center;gap:18px}
+header,footer {justify-content:space-between}
+header {border-bottom:1px solid var(--line);background:#0a1214;padding:10px 16px}
+.brand {font-weight:750;letter-spacing:.07em;gap:7px}
+.brand span, a,summary {color:var(--accent)}
+a {text-decoration:none}
+nav a {color:#c8d8d9}
+a:hover,summary:hover {color:white;text-decoration:underline}
+button,.primary,select,input:not([type=checkbox],[type=file]) {
+    font:inherit; font-weight:500; color:var(--ink); background:#142428; border:1px solid #345051; border-radius:8px; padding:6px 12px
+}
+button,select,summary,input[type=checkbox] {cursor:pointer}
+button:enabled:hover,select:hover {border-color:var(--accent)}
+button:disabled {cursor:default;opacity:.55}
+.primary {display:inline-flex;justify-content:center;background:var(--accent);color:#051311;font-weight:700;border-color:transparent}
+.primary:enabled:hover,a.primary:hover {background:#78ded6;color:#051311;text-decoration:none}
+:focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+input[type=checkbox] {accent-color:var(--accent);margin:0;width:15px;height:15px;flex:none}
+select {min-width:0;background:var(--sunk)}
+.panel,fieldset,dialog {margin:0;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+dialog {margin:auto;max-width:96vw;max-height:95vh;width:620px;padding:0;color:var(--ink)}
+dialog::backdrop {background:#020609bf}
+dialog header {position:sticky;top:0;z-index:1}
+dialog header button {padding:0 8px;font-size:18px}
+legend,small {color:var(--muted);font-size:11px;letter-spacing:.15em;font-weight:650;text-transform:uppercase}
+p {margin:0;color:#c8d8d9}
+details p {margin-top:10px}
+details,footer {font-size:13px;color:var(--muted)}
+[hidden] {display:none!important}

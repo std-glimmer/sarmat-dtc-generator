@@ -1,0 +1,23 @@
+{
+    "name": "sarmat-dtc",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "build": "tsc --noEmit && node build.mjs",
+        "test": "node --test tests/*.test.mjs",
+        "test:browsers": "node tests/browsers.mjs"
+    },
+    "dependencies": {
+        "luaparse": "0.3.1",
+        "proj4": "2.23.0"
+    },
+    "devDependencies": {
+        "esbuild": "0.28.2",
+        "fflate": "0.8.2",
+        "playwright": "1.62.0",
+        "typescript": "5.9.3"
+    }
+}

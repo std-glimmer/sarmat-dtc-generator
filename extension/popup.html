@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SARMAT · Генератор DTC для DCS World</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./dtc.js"></script>
+    <script defer src="./proj4.js"></script>
+    <script defer src="./generator.js"></script>
+    <script defer src="./map.js"></script>
+    <script defer src="./app.js"></script>
+    <script defer src="./settings.js"></script>
+    <body>
+        <header>
+            <div class="brand">
+                <img src="mark.svg" width="30" height="30" alt="" />SARMAT <span>DTC</span>
+            </div>
+            <nav>
+                <a href="https://baikalprimestudio.com/map.html" target="_blank" rel="noopener">Сирия</a>
+                <a href="https://baikalprimestudio.com/k/map.html" target="_blank" rel="noopener">Кавказ</a
+                ><a href="profiles.html" target="_blank" rel="noopener">Перенос настроек</a
+                ><button id="help">Справка</button>
+            </nav>
+        </header>
+        <main>
+            <section class="source">
+                <div>
+                    <b id="map">Карта SARMAT</b> <small id="code"></small> <span id="weather"></span>
+                    <p id="status" role="status">Загрузка данных карты…</p>
+                </div>
+                <button id="pilot" hidden></button><button id="refresh">Обновить</button>
+            </section>
+            <div id="marks"></div>
+            <div id="planes" role="tablist" aria-label="Тип ЛА"></div>
+            <section id="module" role="tabpanel">
+                <fieldset id="export">
+                    <legend>Состав картриджа</legend>
+                    <p id="profile"></p>
+                    <div id="options"></div>
+                    <label id="spawn" hidden
+                        >База вылета
+                        <select id="base"></select
+                    ></label>
+                    <button id="customize">Параметры…</button>
+                    <button id="reset">По умолчанию</button>
+                </fieldset>
+                <fieldset class="summary">
+                    <legend>Сводка DTC</legend>
+                    <dl id="stats" aria-live="polite"></dl>
+                    <p id="legend">Точки линий считаются отдельно.</p>
+                </fieldset>
+            </section>
+            <div id="secondary" hidden>
+                <label><input type="checkbox" id="wp" /> ППМ для DTC for DCS</label>
+                <button id="extra" disabled>Скачать JSON</button>
+            </div>
+            <p id="notice"></p>
+            <div class="save">
+                <button class="primary" id="download" disabled>
+                    <span id="downloadLabel">Скачать DTC</span>
+                </button>
+                <button id="preview" hidden disabled>Показать на карте</button><span id="filename"></span>
+            </div>
+            <dialog id="settings" aria-labelledby="heading">
+                <header><b id="heading"></b><button id="cancel" aria-label="Закрыть">×</button></header>
+                <form id="config">
+                    <label id="toggle"><input id="advanced" type="checkbox" /> Расширенный профиль</label>
+                    <p id="info"></p>
+                    <label
+                        >Раздел
+                        <select id="section"></select
+                    ></label>
+                    <div id="fields"></div>
+                    <div class="actions">
+                        <button type="button" id="defaults">Сбросить поля</button
+                        ><button type="submit" class="primary">Применить</button>
+                    </div>
+                </form>
+            </dialog>
+            <details>
+                <summary>Как перенести точки карты и загрузить DTC?</summary>
+                <p>
+                    Щёлкните по карте или поставьте две точки инструментом «Линейка». Откройте расширение и
+                    отметьте нужные точки. MAP, RLA и RLB займут первые места в списке. «Показать на карте»
+                    добавит слой на пять минут. Нажмите × на карте, чтобы скрыть его раньше.
+                </p>
+                <p>
+                    Для DTC for DCS сохраните SARMAT.json в «Документы\DCS-DTC\Presets\<span
+                        id="folder"
+                    ></span
+                    >». У F-15E тот же файл подходит для папки ModernF15E\Cartridges профиля DCS. В кабине
+                    выберите SARMAT, включите DRAW и выполните MC DTM → LOAD.
+                </p>
+                <p>
+                    Настройки запоминаются для каждого ЛА. Точки карты сбрасываются при обновлении снимка или
+                    закрытии окна. «По умолчанию» сбрасывает настройки выбранного ЛА. Выбор базы действует до
+                    обновления данных или закрытия окна.
+                </p>
+                <p>
+                    Сохраните файл в <code>%USERPROFILE%\Saved Games\DCS\DTC</code> или в папку DTC вашей
+                    установки. Откройте менеджер DTC выбранного модуля, нажмите «Импорт» и выберите скачанный
+                    файл. Загрузите картридж перед вылетом.
+                </p>
+                <p>
+                    Высоты рассчитаны по открытой модели рельефа и могут отличаться от DCS. Bullseye из файла
+                    миссии недоступен. Для импорта CMDS и цветов из .dtc откройте «Перенос настроек». Чтобы
+                    получить новый снимок, откройте расширение заново или нажмите «Обновить».
+                </p>
+            </details>
+            <footer>
+                <a href="https://github.com/deissh/sarmat-dtc-generator">GitHub</a
+                ><a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+                    >Рельеф · Mapzen</a
+                >
+            </footer>
+        </main>
+    </body>
+</html>

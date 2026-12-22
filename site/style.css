@@ -1,0 +1,42 @@
+body { font-size: 15px; line-height: 1.55 }
+main { width: min(620px, 92%); margin: clamp(32px, 14vh, 150px) auto }
+.download {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 16px;
+    align-items: center;
+    margin: 0 4px 28px;
+}
+.download div { grid-row: span 2 }
+h1 { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: 42px; line-height: 1.1 }
+.primary { align-items: center; gap: 10px; padding: 10px 24px }
+small { text-align: center; font-size: 13px; letter-spacing: .04em; font-weight: 400 }
+.panel { padding: clamp(16px, 4vw, 28px) }
+h2 { margin: 0 0 16px; font-size: 21px; font-weight: 600 }
+.browsers { display: flex; gap: 6px }
+.browsers button { flex: 1; padding: 8px 4px }
+[aria-pressed=true] { background: #123434; color: #81eee7; border-color: var(--accent) }
+ol { padding-left: 21px; margin: 22px 0 0; color: #c8d8d9 }
+li { padding-left: 5px; overflow-wrap: anywhere }
+li + li { margin-top: 14px }
+li::marker { color: var(--accent); font-weight: 700 }
+#copy {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    text-align: left;
+    background: var(--sunk);
+}
+#copy span { color: var(--accent); font-size: 14px }
+code { font-size: 14px; overflow-wrap: anywhere }
+#tip { margin-top: 14px; color: var(--gold); font-size: 14px }
+@media (max-width: 500px) {
+    main { margin: 28px auto }
+    .download { grid-template-columns: 1fr; margin-bottom: 18px }
+    .primary { margin-top: 14px }
+}
